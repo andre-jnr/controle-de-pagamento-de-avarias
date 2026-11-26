@@ -1,0 +1,14 @@
+/* Impressão: mostra só o conteúdo da tela atual, sem menus e botões */
+@page { margin: 14mm; }
+
+body { background: #fff; font-size: 12px; }
+.app { display: block; }
+.sidebar, .filters, .actions, .toolbar-right, .row-actions, .form-card, .toast-root, #modal-root { display: none !important; }
+.topbar { position: static; padding: 0 0 12px; background: none; border-bottom: 2px solid #17201a; backdrop-filter: none; }
+.view { padding: 16px 0 0; max-width: none; animation: none; }
+.card, .kpi { box-shadow: none !important; break-inside: avoid; }
+.kpi.final { background: #fff; color: #17201a; border: 2px solid #17201a; }
+.kpi.final .kpi-label, .kpi.final .kpi-hint { color: #465049; }
+.grid-2 { grid-template-columns: 1fr; }
+.forn-card:hover { transform: none; }
+.table th { position: static; }
