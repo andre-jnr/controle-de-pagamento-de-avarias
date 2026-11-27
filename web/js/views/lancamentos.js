@@ -56,6 +56,7 @@ App.views.lancamentos = (() => {
     let busca = '';
     let ultimaData = U.today();
     let busca_ac = null;
+    let precoAuto = false; // valor unitário veio da última compra (some ao trocar o item)
 
     /* ---------- Montagem ---------- */
     function mount(container, c) {
@@ -65,11 +66,14 @@ App.views.lancamentos = (() => {
         <div class="stack">
           <form class="card form-card tone-${cfg.tom}" autocomplete="off" novalidate>
             <div class="card-head">
-              <div class="card-title"><span class="dot"></span><h2 data-ref="titulo">${cfg.formTitulo}</h2></div>
+              <div class="card-head-row">
+                <div class="card-title"><span class="dot"></span><h2 data-ref="titulo">${cfg.formTitulo}</h2></div>
+                <span class="saldo-chip" data-ref="saldo"></span>
+              </div>
               <p class="card-sub">${cfg.descricao}</p>
             </div>
             <div class="form-grid">
-              <label class="field f-data"><span>Data</span><input type="date" name="data" required></label>
+              <label class="field f-data"><span>Data</span><input type="date" name="data" max="${U.today()}" required></label>
               <label class="field f-forn"><span>Fornecedor</span><select name="fornecedorId" required></select></label>
               <div class="field f-item">
                 <span>Item <em>· código ou nome</em></span>
@@ -84,6 +88,7 @@ App.views.lancamentos = (() => {
                 <div class="input-affix"><i>R$</i><input type="text" inputmode="decimal" name="valorUnitario" placeholder="0,00"></div>
               </label>
               <div class="field f-total"><span>Valor total</span><output class="total-out num" data-ref="total">R$ 0,00</output></div>
+              <div class="aviso-forn" data-ref="aviso" hidden></div>
               <label class="field f-obs"><span>Observação <em>· opcional</em></span><input type="text" name="obs" placeholder="${esc(cfg.obsPlaceholder)}"></label>
             </div>
             <div class="form-actions">
@@ -115,7 +120,8 @@ App.views.lancamentos = (() => {
       ligarEventos();
       preencherFornecedores();
       limparForm(true);
-      SM.carregar(form.elements.fornecedorId.value);
+      SM.garantir('todos'); // todos os fornecedores: para avisar quando o item é de outro
+      mostrarSaldo();
       atualizarPeriodo();
       desenharTabela();
     }
@@ -128,10 +134,21 @@ App.views.lancamentos = (() => {
       preencherFornecedores();
       if (!editId && ctx.fornecedorId !== 'todos') form.elements.fornecedorId.value = ctx.fornecedorId;
       if (form.elements.fornecedorId.value !== antes) trocarFornecedor();
-      SM.carregar(form.elements.fornecedorId.value);
+      SM.garantir('todos');
       if (selecionado && !ref('hint').querySelector('[data-usar]') && !ref('hint').textContent) mostrarReferencia(true);
+      else verificarFornecedor();
       busca_ac?.redesenhar();
+      mostrarSaldo();
       desenharTabela();
+    }
+
+    /** Saldo de avaria a receber do fornecedor escolhido no formulário (até o mês atual). */
+    function mostrarSaldo() {
+      const fid = form.elements.fornecedorId.value;
+      const f = S.fornecedor(fid);
+      if (!f) { ref('saldo').textContent = ''; return; }
+      const r = S.resumo(fid, U.currentMonth());
+      ref('saldo').innerHTML = `Saldo a receber de ${esc(f.nome)}: <strong class="num">${money(r.final)}</strong>`;
     }
 
     /** Ao trocar o fornecedor do formulário, o item escolhido precisa ser dele. */
@@ -146,6 +163,7 @@ App.views.lancamentos = (() => {
       } else {
         mostrarReferencia();
       }
+      mostrarSaldo();
     }
 
     function textoSemProduto() {
@@ -178,7 +196,9 @@ App.views.lancamentos = (() => {
 
       f.produto.addEventListener('input', () => {
         if (selecionado) { selecionado = null; f.produto.closest('.ac-wrap').classList.remove('selected'); }
+        if (precoAuto) { f.valorUnitario.value = ''; precoAuto = false; calcularTotal(); }
         ref('hint').textContent = '';
+        verificarFornecedor();
       });
       // Se o usuário digitou o código exato e saiu do campo, seleciona sozinho.
       f.produto.addEventListener('change', () => {
@@ -189,7 +209,7 @@ App.views.lancamentos = (() => {
       f.produto.addEventListener('dblclick', () => { if (selecionado) f.produto.select(); });
 
       f.quantidade.addEventListener('input', calcularTotal);
-      f.valorUnitario.addEventListener('input', calcularTotal);
+      f.valorUnitario.addEventListener('input', () => { precoAuto = false; calcularTotal(); });
       f.valorUnitario.addEventListener('blur', () => {
         if (f.valorUnitario.value.trim()) f.valorUnitario.value = U.toInput(U.parseNum(f.valorUnitario.value));
       });
@@ -200,6 +220,14 @@ App.views.lancamentos = (() => {
         i.addEventListener('input', () => i.closest('.field')?.classList.remove('invalid')));
 
       form.addEventListener('submit', (e) => { e.preventDefault(); salvar(); });
+      form.addEventListener('keydown', (e) => { if (e.key === 'Escape' && editId && !e.defaultPrevented) limparForm(true); });
+      ref('aviso').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-trocar]');
+        if (!b) return;
+        f.fornecedorId.value = b.dataset.trocar;
+        trocarFornecedor();
+        UI.toast(`Fornecedor trocado para ${S.fornecedor(b.dataset.trocar)?.nome}.`);
+      });
       ref('cancelar').addEventListener('click', () => limparForm(true));
 
       ref('busca').addEventListener('input', U.debounce((e) => { busca = e.target.value; desenharTabela(); }));
@@ -219,15 +247,12 @@ App.views.lancamentos = (() => {
         if (!l) return;
         if (b.dataset.acao === 'editar') editar(l);
         if (b.dataset.acao === 'excluir') {
-          const ok = await UI.confirmar({
-            titulo: `Excluir ${cfg.rotulo.toLowerCase()}?`,
-            mensagem: `<strong>${esc(l.descricao)}</strong> · ${U.qty(l.quantidade)} ${esc(l.unidade || '')} · ${money(l.valorTotal)} em ${U.fmtDate(l.data)}.<br>Esta ação não pode ser desfeita.`,
+          if (editId === l.id) limparForm(true);
+          const copia = { ...l };
+          S.removeLancamento(l.id);
+          UI.toast(`${cfg.rotulo} de ${l.descricao} excluíd${cfg.a}.`, 'ok', {
+            acao: { texto: 'Desfazer', fn: () => { S.restaurarLancamento(copia); UI.toast(`${cfg.rotulo} restaurad${cfg.a}.`); } },
           });
-          if (ok) {
-            if (editId === l.id) limparForm(true);
-            S.removeLancamento(l.id);
-            UI.toast(`${cfg.rotulo} excluíd${cfg.a}.`);
-          }
         }
       });
     }
@@ -250,6 +275,7 @@ App.views.lancamentos = (() => {
     /** Mostra a última compra do item com o fornecedor e usa como sugestão de preço. */
     function mostrarReferencia(preencher = false) {
       const hint = ref('hint');
+      verificarFornecedor();
       if (!selecionado) { hint.textContent = ''; return; }
       const f = form.elements;
       const fid = f.fornecedorId.value;
@@ -264,15 +290,46 @@ App.views.lancamentos = (() => {
 
       if (preencher === true && !f.valorUnitario.value.trim()) {
         f.valorUnitario.value = U.toInput(compra.valorUnitario);
+        precoAuto = true;
         calcularTotal();
         hint.innerHTML = `${texto} · preço preenchido`;
       } else {
         hint.innerHTML = `${texto} · <button type="button" data-usar>usar este preço</button>`;
         hint.querySelector('[data-usar]').addEventListener('click', () => {
           f.valorUnitario.value = U.toInput(compra.valorUnitario);
+          precoAuto = true;
           calcularTotal();
         });
       }
+    }
+
+    /**
+     * Avaria: avisa quando a última compra do item (entre os fornecedores cadastrados)
+     * não foi do fornecedor escolhido. Devolve a compra de outro fornecedor, ou null.
+     */
+    function verificarFornecedor() {
+      const aviso = ref('aviso');
+      const f = form.elements;
+      const fid = f.fornecedorId.value;
+      if (tipo !== 'avaria' || !selecionado || SM.situacao('todos').estado === 'carregando') { aviso.hidden = true; return null; }
+      const ultima = SM.ultimaCompra('todos', selecionado.codigo, f.data.value || undefined);
+      if (!ultima || ultima.fornecedorId === fid) { aviso.hidden = true; return null; }
+      const outro = S.fornecedor(ultima.fornecedorId)?.nome || 'outro fornecedor';
+      const doEscolhido = SM.ultimaCompra(fid, selecionado.codigo, f.data.value || undefined);
+      aviso.innerHTML = `${UI.icon('alert')}<div>
+          A última compra de <strong>${esc(selecionado.descricao)}</strong> foi de <strong>${esc(outro)}</strong>
+          em ${U.fmtDate(ultima.data)} (NF ${esc(ultima.nota)}), não de ${esc(S.fornecedor(fid)?.nome || '')}${doEscolhido ? ` (última dele: ${U.fmtDate(doEscolhido.data)})` : ''}.
+          Confira de quem é a avaria.
+        </div>
+        <button type="button" class="btn btn-sm btn-ghost" data-trocar="${esc(ultima.fornecedorId)}">Trocar para ${esc(outro)}</button>`;
+      aviso.hidden = false;
+      return ultima;
+    }
+
+    /** Já existe lançamento igual (mesmo dia, fornecedor, item e quantidade)? */
+    function duplicado(dados) {
+      return S.lancamentos({ tipo, fornecedorId: dados.fornecedorId, mes: dados.data.slice(0, 7) })
+        .find((l) => l.id !== editId && l.data === dados.data && l.codigo === dados.codigo && l.quantidade === dados.quantidade);
     }
 
     function calcularTotal() {
@@ -283,7 +340,7 @@ App.views.lancamentos = (() => {
     }
 
     /* ---------- Salvar / editar ---------- */
-    function salvar() {
+    async function salvar() {
       const f = form.elements;
       const qtd = U.parseNum(f.quantidade.value);
       const unit = U.parseNum(f.valorUnitario.value);
@@ -295,6 +352,7 @@ App.views.lancamentos = (() => {
       const erros = [];
       const marcar = (campo, msg) => { campo.closest('.field').classList.add('invalid'); erros.push([campo, msg]); };
       if (!f.data.value) marcar(f.data, 'Informe a data.');
+      else if (f.data.value > U.today()) marcar(f.data, 'A data não pode ser no futuro.');
       if (!f.fornecedorId.value) marcar(f.fornecedorId, 'Escolha o fornecedor.');
       if (!selecionado) marcar(f.produto, 'Escolha um item da lista (pesquise pelo código ou nome).');
       if (qtd <= 0) marcar(f.quantidade, 'Informe a quantidade.');
@@ -317,6 +375,28 @@ App.views.lancamentos = (() => {
         valorTotal: U.round2(qtd * unit),
         obs: f.obs.value.trim(),
       };
+
+      // confirmações: item de outro fornecedor e lançamento repetido
+      const deOutro = verificarFornecedor();
+      if (deOutro && !editId) {
+        const ok = await UI.confirmar({
+          titulo: `Lançar avaria para ${S.fornecedor(dados.fornecedorId)?.nome}?`,
+          mensagem: `A última compra de <strong>${esc(dados.descricao)}</strong> foi de <strong>${esc(S.fornecedor(deOutro.fornecedorId)?.nome || '')}</strong> em ${U.fmtDate(deOutro.data)}.`,
+          confirmar: 'Lançar mesmo assim',
+          perigo: false,
+        });
+        if (!ok) return;
+      }
+      const igual = duplicado(dados);
+      if (igual) {
+        const ok = await UI.confirmar({
+          titulo: 'Lançamento repetido?',
+          mensagem: `Já existe ${cfg.rotulo.toLowerCase()} de <strong>${esc(igual.descricao)}</strong> com ${U.qty(igual.quantidade)} ${esc(igual.unidade || '')} em ${U.fmtDate(igual.data)} para este fornecedor.`,
+          confirmar: 'Lançar mesmo assim',
+          perigo: false,
+        });
+        if (!ok) return;
+      }
 
       ultimaData = dados.data;
       const fora = periodo === 'mes' && !dados.data.startsWith(ctx.mes);
@@ -358,12 +438,14 @@ App.views.lancamentos = (() => {
       const estavaEditando = !!editId;
       editId = null;
       selecionado = null;
+      precoAuto = false;
       f.produto.value = '';
       f.produto.closest('.ac-wrap').classList.remove('selected');
       f.quantidade.value = '';
       f.valorUnitario.value = '';
       f.obs.value = '';
       ref('hint').textContent = '';
+      ref('aviso').hidden = true;
       form.querySelectorAll('.invalid').forEach((x) => x.classList.remove('invalid'));
       if (completo || estavaEditando) {
         f.data.value = ultimaData.startsWith(ctx.mes) ? ultimaData : (U.today().startsWith(ctx.mes) ? U.today() : `${ctx.mes}-01`);
@@ -439,7 +521,10 @@ App.views.lancamentos = (() => {
       U.download(`${cfg.arquivo}-${forn}-${sufixo}.csv`, U.toCSV(linhas), 'text/csv');
     }
 
-    return { mount, update };
+    /** Há algo digitado e não lançado? (avisa antes de sair da tela) */
+    const pendente = () => !!form && (!!editId || !!selecionado || !!form.elements.quantidade.value.trim());
+
+    return { mount, update, pendente };
   }
 
   return { criar };

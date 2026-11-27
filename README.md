@@ -54,6 +54,16 @@ Para um fornecedor novo: *Fornecedores e dados → Novo fornecedor*, informe o c
 | **Produtos** | Produtos que o fornecedor entrega, com a última compra, o número de compras e as avarias lançadas. |
 | **Fornecedores e dados** | Código SISMOURA, saldo de implantação, backup e restauração. |
 
+## Atalhos e avisos
+
+- **Tab** no campo Item escolhe a primeira sugestão e vai para a quantidade; **↑ ↓ Enter** navegam na lista.
+- **Esc** cancela a edição de um lançamento. **Ctrl+B** recolhe/expande o menu lateral.
+- Avaria de um item cuja **última compra foi de outro fornecedor**: aparece um aviso com o botão "Trocar para…", e o sistema pede confirmação ao lançar.
+- Lançamento **repetido** (mesmo dia, fornecedor, item e quantidade) e **data no futuro** também são avisados.
+- Excluir um lançamento mostra **Desfazer** por alguns segundos.
+- Sair de uma tela com algo digitado e não salvo pede confirmação.
+- Em telas pequenas o menu vira uma gaveta (botão ☰).
+
 ## Primeira instalação
 
 1. Python 3 instalado. Na pasta do projeto: `pip install -r requirements.txt`

@@ -12,34 +12,37 @@
 </head>
 <body>
   <div class="app">
-    <aside class="sidebar">
+    <aside class="sidebar" id="sidebar">
       <div class="brand">
         <img src="assets/favicon.svg" alt="" class="brand-mark">
         <div class="brand-text">
           <strong>Controle de Avarias</strong>
           <small>Hortifruti</small>
         </div>
+        <button type="button" class="sidebar-toggle" id="recolher-menu" aria-label="Recolher menu" title="Recolher menu (Ctrl+B)"></button>
       </div>
 
       <nav class="nav" id="nav">
-        <a href="#/painel" data-route="painel" data-icon="painel">Painel</a>
+        <a href="#/painel" data-route="painel" data-icon="painel" title="Painel"><span class="nav-text">Painel</span></a>
         <p class="nav-label">Lançamentos</p>
-        <a href="#/avarias" data-route="avarias" data-icon="avaria">Avarias</a>
-        <a href="#/abatimentos" data-route="abatimentos" data-icon="abatimento">Abatimentos</a>
-        <a href="#/compras" data-route="compras" data-icon="compra">Histórico de compras</a>
+        <a href="#/avarias" data-route="avarias" data-icon="avaria" title="Avarias"><span class="nav-text">Avarias</span></a>
+        <a href="#/abatimentos" data-route="abatimentos" data-icon="abatimento" title="Abatimentos"><span class="nav-text">Abatimentos</span></a>
+        <a href="#/compras" data-route="compras" data-icon="compra" title="Histórico de compras"><span class="nav-text">Histórico de compras</span></a>
         <p class="nav-label">Cadastros</p>
-        <a href="#/produtos" data-route="produtos" data-icon="produto">Produtos</a>
-        <a href="#/config" data-route="config" data-icon="fornecedor">Fornecedores e dados</a>
+        <a href="#/produtos" data-route="produtos" data-icon="produto" title="Produtos"><span class="nav-text">Produtos</span></a>
+        <a href="#/config" data-route="config" data-icon="fornecedor" title="Fornecedores e dados"><span class="nav-text">Fornecedores e dados</span></a>
       </nav>
 
       <div class="sidebar-foot" id="sidebar-status">
         <span class="status-dot"></span>
-        Conectando…
+        <span class="nav-text">Conectando…</span>
       </div>
     </aside>
+    <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
 
     <main class="main">
       <header class="topbar">
+        <button type="button" class="icon-btn menu-btn" id="abrir-menu" aria-label="Abrir menu" aria-controls="sidebar"></button>
         <div class="page-heading">
           <p class="eyebrow" id="page-eyebrow"></p>
           <h1 id="page-title"></h1>

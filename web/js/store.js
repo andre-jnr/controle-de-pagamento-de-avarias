@@ -84,6 +84,15 @@ App.store = (() => {
     salvar();
   }
 
+  /** Salva vários fornecedores de uma vez: { id: dados } (uma única gravação). */
+  function updateFornecedores(alteracoes) {
+    for (const [id, dados] of Object.entries(alteracoes)) {
+      const f = fornecedor(id);
+      if (f) Object.assign(f, dados);
+    }
+    salvar();
+  }
+
   function removeFornecedor(id) {
     if (state.lancamentos.some((l) => l.fornecedorId === id)) return false;
     state.fornecedores = state.fornecedores.filter((f) => f.id !== id);
@@ -116,6 +125,13 @@ App.store = (() => {
     const l = lancamento(id);
     if (!l) return;
     Object.assign(l, dados, { alteradoEm: Date.now() });
+    salvar();
+  }
+
+  /** Devolve um lançamento excluído (botão "Desfazer"). */
+  function restaurarLancamento(l) {
+    if (lancamento(l.id)) return;
+    state.lancamentos.push(l);
     salvar();
   }
 
@@ -213,8 +229,8 @@ App.store = (() => {
 
   return {
     subscribe,
-    fornecedores, fornecedor, addFornecedor, updateFornecedor, removeFornecedor,
-    lancamentos, lancamento, addLancamento, updateLancamento, removeLancamento,
+    fornecedores, fornecedor, addFornecedor, updateFornecedor, updateFornecedores, removeFornecedor,
+    lancamentos, lancamento, addLancamento, updateLancamento, removeLancamento, restaurarLancamento,
     resumo, resumoFornecedor, serieAnual, rankingItens,
     exportar, importar, apagarTudo, totais,
   };

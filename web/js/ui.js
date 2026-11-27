@@ -26,6 +26,9 @@ App.ui = (() => {
     alert: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>',
     info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
     print: '<path d="M6 9V2h12v7"/><rect x="6" y="14" width="12" height="8" rx="1"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/>',
+    menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+    painelLateral: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/>',
+    undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
     refresh: '<path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 21v-5h5"/><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5"/>',
     link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
     database: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.7 4 3 9 3s9-1.3 9-3V5"/><path d="M3 12c0 1.7 4 3 9 3s9-1.3 9-3"/>',
@@ -36,17 +39,39 @@ App.ui = (() => {
     `<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONES[nome] || ''}</svg>`;
 
   /* ---------------- Toast ---------------- */
-  function toast(msg, tipo = 'ok') {
+  /**
+   * toast('Texto') · toast('Erro', 'error') · toast('Excluído.', 'ok', { acao: { texto: 'Desfazer', fn } })
+   */
+  function toast(msg, tipo = 'ok', { acao, duracao } = {}) {
     const root = document.getElementById('toast-root');
     const el = document.createElement('div');
     el.className = `toast ${tipo}`;
     el.setAttribute('role', 'status');
     el.innerHTML = `${icon(tipo === 'error' ? 'alert' : 'check')}<span>${esc(msg)}</span>`;
-    root.appendChild(el);
-    setTimeout(() => {
+    let timer;
+    const sair = () => {
+      clearTimeout(timer);
+      if (el.classList.contains('leaving')) return;
       el.classList.add('leaving');
       el.addEventListener('animationend', () => el.remove(), { once: true });
-    }, tipo === 'error' ? 4200 : 2800);
+      setTimeout(() => el.remove(), 400);
+    };
+    if (acao) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'toast-acao';
+      b.textContent = acao.texto;
+      b.addEventListener('click', () => { acao.fn(); sair(); });
+      el.appendChild(b);
+    }
+    // enquanto o mouse estiver em cima, o aviso não some
+    const agendar = () => { timer = setTimeout(sair, duracao || (acao ? 7000 : tipo === 'error' ? 4200 : 2800)); };
+    el.addEventListener('mouseenter', () => clearTimeout(timer));
+    el.addEventListener('mouseleave', agendar);
+    root.appendChild(el);
+    // no máximo 3 avisos na tela
+    while (root.children.length > 3) root.firstElementChild.remove();
+    agendar();
   }
 
   /* ---------------- Modal ---------------- */
@@ -171,6 +196,14 @@ App.ui = (() => {
     input.addEventListener('focus', desenhar);
     input.addEventListener('blur', () => setTimeout(esconder, 120));
     input.addEventListener('keydown', (e) => {
+      // Tab com texto digitado e nada escolhido: pega a sugestão em destaque (a primeira)
+      if (e.key === 'Tab' && !e.shiftKey) {
+        if (!wrap.classList.contains('selected') && input.value.trim()) {
+          desenhar();
+          if (opcoes.length) { e.preventDefault(); escolher(ativo); }
+        }
+        return;
+      }
       if (lista.hidden) {
         if (e.key === 'ArrowDown') { desenhar(); e.preventDefault(); }
         return;
