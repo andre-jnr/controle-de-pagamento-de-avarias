@@ -59,6 +59,16 @@ App.utils = (() => {
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
   }
 
+  /** 2026-11-30 + 1 -> 2026-12-01 */
+  function addDays(iso, n) {
+    const [y, m, d] = iso.split('-').map(Number);
+    const x = new Date(y, m - 1, d + n);
+    return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}`;
+  }
+
+  /** Último dia do mês: 2026-02 -> 2026-02-28 */
+  const fimMes = (ym) => addDays(`${addMonths(ym, 1)}-01`, -1);
+
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
   const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -103,7 +113,7 @@ App.utils = (() => {
 
   return {
     money, qty, parseNum, toInput, round2, today, currentMonth, fmtDate,
-    monthLabel, monthShort, monthName, addMonths, uid, esc, norm, slug, initials,
+    monthLabel, monthShort, monthName, addMonths, addDays, fimMes, uid, esc, norm, slug, initials,
     download, toCSV, debounce,
   };
 })();

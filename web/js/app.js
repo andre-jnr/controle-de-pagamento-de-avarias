@@ -1,5 +1,6 @@
 /* ==========================================================================
-   App: navegação entre telas e filtros globais (fornecedor e mês)
+   App: navegação entre telas e filtros globais
+   (fornecedor; período por fechamento ou por mês)
    ========================================================================== */
 (() => {
   const U = App.utils;
@@ -10,14 +11,16 @@
 
   const ROTAS = {
     painel: { titulo: 'Painel de avarias', sobre: 'Visão geral', criar: () => App.views.painel.criar() },
+    fechamentos: { titulo: 'Fechamentos', sobre: 'O que foi enviado ao fornecedor', criar: () => App.views.fechamentos.criar(), semPeriodo: true },
     avarias: { titulo: 'Avarias', sobre: 'Inclusão', criar: () => App.views.lancamentos.criar('avaria') },
     abatimentos: { titulo: 'Abatimentos', sobre: 'Pagamento do fornecedor', criar: () => App.views.lancamentos.criar('abatimento') },
     compras: { titulo: 'Histórico de compras', sobre: 'SISMOURA · notas de entrada', criar: () => App.views.compras.criar() },
-    produtos: { titulo: 'Produtos do fornecedor', sobre: 'SISMOURA · o que o fornecedor entrega', criar: () => App.views.produtos.criar(), semMes: true },
+    produtos: { titulo: 'Produtos do fornecedor', sobre: 'SISMOURA · o que o fornecedor entrega', criar: () => App.views.produtos.criar(), semPeriodo: true },
     config: { titulo: 'Fornecedores e dados', sobre: 'Configurações', criar: () => App.views.config.criar(), semFiltros: true },
   };
 
-  const filtro = { fornecedorId: 'todos', mes: U.currentMonth() };
+  // modo: 'fechamento' (padrão) ou 'mes'; fechamento: 'aberto' ou id de um fechamento
+  const filtro = { fornecedorId: 'todos', mes: U.currentMonth(), modo: 'fechamento', fechamento: 'aberto' };
   try { Object.assign(filtro, JSON.parse(localStorage.getItem(PREFS_KEY) || '{}')); } catch { /* ignora */ }
 
   const $ = (id) => document.getElementById(id);
@@ -26,6 +29,10 @@
   function validarFiltro() {
     if (filtro.fornecedorId !== 'todos' && !S.fornecedor(filtro.fornecedorId)) filtro.fornecedorId = 'todos';
     if (!/^\d{4}-\d{2}$/.test(filtro.mes)) filtro.mes = U.currentMonth();
+    if (!['fechamento', 'mes'].includes(filtro.modo)) filtro.modo = 'fechamento';
+    // um fechamento só vale para o fornecedor dele
+    const f = filtro.fechamento !== 'aberto' && S.fechamento(filtro.fechamento);
+    if (!f || f.fornecedorId !== filtro.fornecedorId) filtro.fechamento = 'aberto';
   }
 
   function desenharFiltros() {
@@ -35,6 +42,23 @@
       <button type="button" role="tab" data-id="${U.esc(f.id)}" class="${f.id === filtro.fornecedorId ? 'active' : ''}"
         aria-selected="${f.id === filtro.fornecedorId}">${U.esc(f.nome)}</button>`).join('');
     $('filtro-mes').value = filtro.mes;
+
+    // modo e período
+    $('filtro-modo').querySelectorAll('button').forEach((b) => {
+      b.classList.toggle('active', b.dataset.modo === filtro.modo);
+      b.setAttribute('aria-pressed', String(b.dataset.modo === filtro.modo));
+    });
+    const porMes = filtro.modo === 'mes';
+    $('seletor-mes').hidden = !porMes;
+    $('seletor-fechamento').hidden = porMes;
+    const sel = $('filtro-fechamento');
+    const fechs = filtro.fornecedorId === 'todos' ? [] : S.fechamentos(filtro.fornecedorId);
+    const inicio = filtro.fornecedorId === 'todos' ? '' : S.inicioAberto(filtro.fornecedorId);
+    sel.innerHTML = `<option value="aberto">Em aberto${inicio ? ` · desde ${U.fmtDate(inicio)}` : ''}</option>`
+      + fechs.map((x) => `<option value="${U.esc(x.id)}">Fechamento até ${U.fmtDate(x.ate)}</option>`).join('');
+    sel.value = filtro.fechamento;
+    sel.disabled = filtro.fornecedorId === 'todos';
+    sel.title = sel.disabled ? 'Escolha um fornecedor para ver fechamentos anteriores' : '';
   }
 
   /** Muda fornecedor e/ou mês e atualiza a tela atual. */
@@ -71,7 +95,7 @@
     $('page-title').textContent = rota.titulo;
     $('page-eyebrow').textContent = rota.sobre;
     $('filters').hidden = !!rota.semFiltros;
-    document.querySelector('.month-picker').hidden = !!rota.semMes;
+    $('grupo-periodo').hidden = !!rota.semPeriodo;
     document.title = `${rota.titulo} · Controle de Avarias`;
 
     const view = $('view');
@@ -137,6 +161,11 @@
     const b = e.target.closest('button[data-id]');
     if (b) App.setFiltro({ fornecedorId: b.dataset.id });
   });
+  $('filtro-modo').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-modo]');
+    if (b) App.setFiltro({ modo: b.dataset.modo });
+  });
+  $('filtro-fechamento').addEventListener('change', (e) => App.setFiltro({ fechamento: e.target.value }));
   $('filtro-mes').addEventListener('change', (e) => { if (e.target.value) App.setFiltro({ mes: e.target.value }); });
   $('mes-anterior').addEventListener('click', () => App.setFiltro({ mes: U.addMonths(filtro.mes, -1) }));
   $('mes-proximo').addEventListener('click', () => App.setFiltro({ mes: U.addMonths(filtro.mes, 1) }));

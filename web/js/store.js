@@ -7,6 +7,11 @@
        produtos e compras do fornecedor vêm de lá (ver sismoura.js).
        saldoInicial = saldo de avaria em aberto na implantação do sistema,
        válido a partir do mês "mesInicio" (AAAA-MM). Sem mês = vale sempre.
+   - fechamentos: { id, fornecedorId, de, ate, saldoInicial, inclusao, abatimento,
+                    saldoCalculado, saldoFinal, obs, criadoEm }
+       Fechamento = o que foi enviado ao fornecedor (período de..ate).
+       saldoFinal é o saldo informado; vira o saldo inicial do próximo fechamento.
+       Lançamentos com data até o último fechamento ficam travados.
    - lancamentos: { id, tipo, fornecedorId, data, codigo, descricao, unidade,
                     quantidade, valorUnitario, valorTotal, obs, criadoEm }
        tipo = 'avaria' (inclusão) | 'abatimento'
@@ -22,6 +27,7 @@ App.store = (() => {
       { id: 'carlos-adriano', nome: 'Carlos Adriano', codigoSismoura: '442', saldoInicial: 0, mesInicio: '' },
     ],
     lancamentos: [],
+    fechamentos: [],
   });
 
   let state = carregar();
@@ -45,8 +51,9 @@ App.store = (() => {
       if (f.codigoSismoura === undefined) f.codigoSismoura = base.fornecedores.find((b) => b.id === f.id)?.codigoSismoura || '';
     });
     return {
-      versao: 2,
+      versao: 3,
       fornecedores,
+      fechamentos: Array.isArray(s.fechamentos) ? s.fechamentos : [],
       // compras agora vêm do SISMOURA: lançamentos antigos do tipo 'compra' saem
       lancamentos: (Array.isArray(s.lancamentos) ? s.lancamentos : []).filter((l) => l.tipo !== 'compra'),
     };
@@ -140,51 +147,140 @@ App.store = (() => {
     salvar();
   }
 
+  /* ---------------- Fechamentos ---------------- */
+  /** Fechamentos do fornecedor (ou de todos), do mais recente para o mais antigo. */
+  function fechamentos(fornecedorId) {
+    return state.fechamentos
+      .filter((x) => !fornecedorId || fornecedorId === 'todos' || x.fornecedorId === fornecedorId)
+      .sort((a, b) => b.ate.localeCompare(a.ate) || (b.criadoEm || 0) - (a.criadoEm || 0));
+  }
+  const fechamento = (id) => state.fechamentos.find((x) => x.id === id);
+  const ultimoFechamento = (fornecedorId) => fechamentos(fornecedorId)[0] || null;
+
+  /** Até que data (inclusive) o fornecedor está fechado ('' = nada fechado). */
+  const fechadoAte = (fornecedorId) => ultimoFechamento(fornecedorId)?.ate || '';
+
+  /** Primeiro dia do período em aberto ('' = desde o começo). */
+  function inicioAberto(fornecedorId) {
+    const ult = ultimoFechamento(fornecedorId);
+    if (ult) return U.addDays(ult.ate, 1);
+    const f = fornecedor(fornecedorId);
+    return f?.mesInicio ? `${f.mesInicio}-01` : '';
+  }
+
+  /** O lançamento nessa data já foi enviado ao fornecedor (está travado)? */
+  const travado = (fornecedorId, data) => !!data && data <= fechadoAte(fornecedorId);
+
+  /**
+   * Registra um fechamento até a data `ate`.
+   * saldoInformado: valor enviado ao fornecedor, se diferente do calculado (ajuste).
+   */
+  function addFechamento({ fornecedorId, ate, saldoInformado = null, obs = '' }) {
+    const f = fornecedor(fornecedorId);
+    if (!f) throw new Error('Fornecedor não encontrado.');
+    const fechado = fechadoAte(fornecedorId);
+    if (fechado && ate <= fechado) throw new Error(`Já existe fechamento até ${U.fmtDate(fechado)}. Escolha uma data depois dela.`);
+    if (ate > U.today()) throw new Error('A data do fechamento não pode ser no futuro.');
+    const de = inicioAberto(fornecedorId);
+    if (de && ate < de) throw new Error(`O período em aberto começa em ${U.fmtDate(de)}.`);
+    const r = resumoPeriodoFornecedor(f, de, ate);
+    const saldoFinal = saldoInformado === null ? r.final : U.round2(saldoInformado);
+    const novo = {
+      id: U.uid(), fornecedorId, de, ate,
+      saldoInicial: r.inicial, inclusao: r.inclusao, abatimento: r.abatimento,
+      saldoCalculado: r.final, saldoFinal, obs: String(obs || '').trim(), criadoEm: Date.now(),
+    };
+    state.fechamentos.push(novo);
+    salvar();
+    return novo;
+  }
+
+  /** Desfaz o fechamento (só o mais recente do fornecedor, para não quebrar a sequência). */
+  function removeFechamento(id) {
+    const x = fechamento(id);
+    if (!x) return false;
+    if (ultimoFechamento(x.fornecedorId)?.id !== id) return false;
+    state.fechamentos = state.fechamentos.filter((y) => y.id !== id);
+    salvar();
+    return true;
+  }
+
   /* ---------------- Cálculo de saldo ---------------- */
 
   /**
-   * Resumo do mês de um fornecedor:
-   * saldo inicial (do mês anterior) + inclusões (avarias) − abatimentos = saldo final.
+   * Saldo de avaria no começo do dia `d` (sem os lançamentos desse dia).
+   * Parte do último fechamento anterior (saldo enviado) ou do saldo de implantação.
    */
-  function resumoFornecedor(f, ym) {
-    const inicioMes = `${ym}-01`;
-    const mesImpl = f.mesInicio || '';
-    const usaImpl = !mesImpl || ym >= mesImpl;
-    const inicioImpl = mesImpl ? `${mesImpl}-01` : '';
+  function saldoAntes(f, d) {
+    const fech = state.fechamentos
+      .filter((x) => x.fornecedorId === f.id && x.ate < d)
+      .sort((a, b) => b.ate.localeCompare(a.ate))[0];
+    let saldo;
+    let desde;
+    if (fech) {
+      saldo = Number(fech.saldoFinal) || 0;
+      desde = U.addDays(fech.ate, 1);
+    } else {
+      const impl = f.mesInicio ? `${f.mesInicio}-01` : '';
+      const usaImpl = !impl || d >= impl;
+      saldo = usaImpl ? Number(f.saldoInicial) || 0 : 0;
+      // lançamentos anteriores à implantação já estão dentro do saldo de implantação
+      desde = usaImpl ? impl : '';
+    }
+    for (const l of state.lancamentos) {
+      if (l.fornecedorId !== f.id || l.data < desde || l.data >= d) continue;
+      const v = Number(l.valorTotal) || 0;
+      saldo += l.tipo === 'avaria' ? v : -v;
+    }
+    return U.round2(saldo);
+  }
 
-    let inicial = usaImpl ? Number(f.saldoInicial) || 0 : 0;
+  /**
+   * Resumo de um período (datas inclusivas; de '' = desde o começo):
+   * saldo inicial + inclusões − abatimentos (+ ajuste de fechamento) = saldo final.
+   */
+  function resumoPeriodoFornecedor(f, de, ate) {
+    const inicio = de || '0000-01-01';
+    const inicial = de ? saldoAntes(f, de) : saldoAntes(f, inicio);
     let inclusao = 0;
     let abatimento = 0;
-
     for (const l of state.lancamentos) {
-      if (l.fornecedorId !== f.id) continue;
-      const valor = Number(l.valorTotal) || 0;
-      if (l.data < inicioMes) {
-        // Lançamentos anteriores à implantação já estão dentro do saldo de implantação.
-        if (usaImpl && inicioImpl && l.data < inicioImpl) continue;
-        inicial += l.tipo === 'avaria' ? valor : -valor;
-      } else if (l.data.startsWith(ym)) {
-        if (l.tipo === 'avaria') inclusao += valor; else abatimento += valor;
-      }
+      if (l.fornecedorId !== f.id || l.data < inicio || l.data > ate) continue;
+      const v = Number(l.valorTotal) || 0;
+      if (l.tipo === 'avaria') inclusao += v; else abatimento += v;
     }
+    const calculado = U.round2(inicial + inclusao - abatimento);
+    // se o período contém um fechamento com saldo informado diferente, a diferença é o ajuste
+    const final = ate >= '9999-12-31' ? calculado : saldoAntes(f, U.addDays(ate, 1));
     return {
       inicial: U.round2(inicial),
       inclusao: U.round2(inclusao),
       abatimento: U.round2(abatimento),
-      final: U.round2(inicial + inclusao - abatimento),
+      ajuste: U.round2(final - calculado),
+      final: U.round2(final),
     };
   }
 
-  function resumo(fornecedorId, ym) {
-    const lista = fornecedorId && fornecedorId !== 'todos'
-      ? [fornecedor(fornecedorId)].filter(Boolean)
-      : state.fornecedores;
-    return lista.reduce((acc, f) => {
-      const r = resumoFornecedor(f, ym);
-      acc.inicial += r.inicial; acc.inclusao += r.inclusao; acc.abatimento += r.abatimento; acc.final += r.final;
-      return acc;
-    }, { inicial: 0, inclusao: 0, abatimento: 0, final: 0 });
+  const somar = (lista) => lista.reduce((acc, r) => {
+    for (const k of Object.keys(acc)) acc[k] = U.round2(acc[k] + r[k]);
+    return acc;
+  }, { inicial: 0, inclusao: 0, abatimento: 0, ajuste: 0, final: 0 });
+
+  const listaForn = (fornecedorId) => (fornecedorId && fornecedorId !== 'todos'
+    ? [fornecedor(fornecedorId)].filter(Boolean) : state.fornecedores);
+
+  function resumoPeriodo(fornecedorId, de, ate) {
+    return somar(listaForn(fornecedorId).map((f) => resumoPeriodoFornecedor(f, de, ate)));
   }
+
+  /** Resumo do mês (AAAA-MM). */
+  const fimMes = (ym) => U.addDays(`${U.addMonths(ym, 1)}-01`, -1);
+  const resumoFornecedor = (f, ym) => resumoPeriodoFornecedor(f, `${ym}-01`, fimMes(ym));
+  const resumo = (fornecedorId, ym) => resumoPeriodo(fornecedorId, `${ym}-01`, fimMes(ym));
+
+  /** Saldo a receber hoje (com tudo o que já foi lançado). */
+  const saldoAtual = (fornecedorId) =>
+    U.round2(listaForn(fornecedorId).reduce((s, f) => s + saldoAntes(f, '9999-12-31'), 0));
 
   /** Resumo dos 12 meses de um ano. */
   function serieAnual(fornecedorId, ano) {
@@ -194,15 +290,14 @@ App.store = (() => {
     });
   }
 
-  /** Itens com maior valor em um tipo de lançamento no mês. */
-  function rankingItens(fornecedorId, ym, tipo = 'avaria', limite = 6) {
+  /** Itens com maior valor numa lista de lançamentos. */
+  function rankingItens(lista, limite = 6) {
     const mapa = new Map();
-    for (const l of lancamentos({ tipo, fornecedorId, mes: ym })) {
-      const k = l.codigo;
-      const atual = mapa.get(k) || { codigo: l.codigo, descricao: l.descricao, unidade: l.unidade, quantidade: 0, valor: 0 };
+    for (const l of lista) {
+      const atual = mapa.get(l.codigo) || { codigo: l.codigo, descricao: l.descricao, unidade: l.unidade, quantidade: 0, valor: 0 };
       atual.quantidade += Number(l.quantidade) || 0;
       atual.valor += Number(l.valorTotal) || 0;
-      mapa.set(k, atual);
+      mapa.set(l.codigo, atual);
     }
     return [...mapa.values()].sort((a, b) => b.valor - a.valor).slice(0, limite);
   }
@@ -223,6 +318,7 @@ App.store = (() => {
   }
 
   const totais = () => ({
+    fechamentos: state.fechamentos.length,
     lancamentos: state.lancamentos.length,
     bytes: (localStorage.getItem(KEY) || '').length,
   });
@@ -231,7 +327,8 @@ App.store = (() => {
     subscribe,
     fornecedores, fornecedor, addFornecedor, updateFornecedor, updateFornecedores, removeFornecedor,
     lancamentos, lancamento, addLancamento, updateLancamento, removeLancamento, restaurarLancamento,
-    resumo, resumoFornecedor, serieAnual, rankingItens,
+    resumo, resumoFornecedor, resumoPeriodo, resumoPeriodoFornecedor, saldoAntes, saldoAtual, serieAnual, rankingItens,
+    fechamentos, fechamento, ultimoFechamento, fechadoAte, inicioAberto, travado, addFechamento, removeFechamento,
     exportar, importar, apagarTudo, totais,
   };
 })();

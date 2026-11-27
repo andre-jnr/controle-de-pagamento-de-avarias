@@ -2,9 +2,22 @@
 
 Controle do saldo de avaria de hortifruti por fornecedor (Divino e Carlos Adriano):
 
-> **saldo inicial do mês + inclusões (avarias) − abatimentos (produtos pagos pelo fornecedor) = saldo final**
+> **saldo do último fechamento + inclusões (avarias) − abatimentos (produtos pagos pelo fornecedor) = saldo atual**
 
-O saldo final de um mês vira automaticamente o saldo inicial do mês seguinte.
+## Fechamentos
+
+Um **fechamento** é cada vez que o saldo é enviado ao fornecedor (tela *Fechamentos* → **Registrar fechamento**):
+
+- escolhe-se a data até onde vai o fechamento (normalmente o dia do envio);
+- o sistema mostra saldo anterior + inclusões − abatimentos = saldo a enviar;
+- se o saldo combinado com o fornecedor for outro, marca-se "saldo diferente" e informa o valor (a diferença fica registrada como ajuste);
+- o **saldo enviado vira o saldo inicial do próximo fechamento**;
+- lançamentos até a data do fechamento ficam **travados** (cadeado). Para corrigir, desfaz-se o último fechamento.
+
+Se o último envio aconteceu antes de usar o sistema, registre esse envio como fechamento, com a data e o saldo informado.
+
+No topo dá para ver **por Fechamento** (padrão: período em aberto ou um fechamento anterior) ou **por Mês** (calendário).
+Os fechamentos entram no backup.
 
 - **Porta:** 3015 (`PORT` no `.env`)
 - **Dados do SISMOURA (somente leitura):** unidade **Parque Dez**, definida no `.env`
@@ -47,7 +60,8 @@ Para um fornecedor novo: *Fornecedores e dados → Novo fornecedor*, informe o c
 
 | Tela | Para quê |
 | --- | --- |
-| **Painel** | Saldo inicial, inclusões, abatimentos e saldo final do mês, por fornecedor; evolução mês a mês; itens com mais avaria; extrato do mês com saldo corrido (imprimir/exportar). |
+| **Painel** | Saldo do período escolhido (em aberto, um fechamento ou um mês), por fornecedor; lista de fechamentos (ou evolução mês a mês); itens com mais avaria; extrato com saldo corrido (imprimir/exportar). |
+| **Fechamentos** | Período em aberto de cada fornecedor, registro de fechamento (envio ao fornecedor) e histórico com desfazer. |
 | **Avarias** | Lançar a avaria: data, fornecedor, item (pesquisa pelo código ou nome entre os produtos do fornecedor), quantidade, valor unitário da época, valor total. |
 | **Abatimentos** | Lançar o que o fornecedor entregou para abater, com o valor unitário da época do pagamento. |
 | **Histórico de compras** | Notas de entrada do fornecedor no SISMOURA, por mês ou histórico completo. Botão **Atualizar** busca de novo no banco. |
@@ -102,7 +116,8 @@ web/                       tudo o que o navegador recebe
     sismoura.js            busca produtos e compras na API e guarda em memória
     ui.js                  ícones, avisos, modal e busca de produtos
     app.js                 navegação e filtros
-    views/                 painel, lançamentos, compras, produtos, fornecedores
+    periodo.js             período do topo (fechamento em aberto, fechamento anterior ou mês)
+    views/                 painel, fechamentos, lançamentos, compras, produtos, fornecedores
 ```
 
 ## API

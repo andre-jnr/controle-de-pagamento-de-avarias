@@ -57,7 +57,7 @@ App.views.config = (() => {
                 Dele vêm os produtos que o fornecedor entrega e o histórico de compras.<br>
                 <strong>Saldo de implantação:</strong> o saldo de avaria que já estava em aberto quando você começou a usar o sistema.
                 Ele vira o saldo inicial do <strong>mês de início</strong>; a partir daí cada mês começa com o saldo final do mês anterior.
-                Deixe o mês em branco se o saldo for zero.
+                Deixe o mês em branco se o saldo for zero. Depois do primeiro <a href="#/fechamentos"><u>fechamento</u></a>, vale o saldo enviado nele.
               </div></div>
             </div>
             <div data-ref="lista"></div>

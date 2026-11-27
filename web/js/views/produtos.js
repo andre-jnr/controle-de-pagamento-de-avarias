@@ -45,7 +45,7 @@ App.views.produtos = (() => {
         lista().forEach((p) => linhas.push([p.codigo, p.descricao, p.unidade, nomes(p), U.fmtDate(p.ultimaData), p.ultimoValor, p.compras]));
         U.download('produtos-fornecedor.csv', U.toCSV(linhas), 'text/csv');
       });
-      el.addEventListener('click', (e) => {
+      el.firstElementChild.addEventListener('click', (e) => {
         if (e.target.closest('[data-acao="atualizar"]')) SM.garantir(ctx.fornecedorId, true);
       });
       SM.garantir(ctx.fornecedorId);

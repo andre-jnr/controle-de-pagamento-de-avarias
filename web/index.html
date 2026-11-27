@@ -24,6 +24,7 @@
 
       <nav class="nav" id="nav">
         <a href="#/painel" data-route="painel" data-icon="painel" title="Painel"><span class="nav-text">Painel</span></a>
+        <a href="#/fechamentos" data-route="fechamentos" data-icon="fechamento" title="Fechamentos"><span class="nav-text">Fechamentos</span></a>
         <p class="nav-label">Lançamentos</p>
         <a href="#/avarias" data-route="avarias" data-icon="avaria" title="Avarias"><span class="nav-text">Avarias</span></a>
         <a href="#/abatimentos" data-route="abatimentos" data-icon="abatimento" title="Abatimentos"><span class="nav-text">Abatimentos</span></a>
@@ -49,10 +50,19 @@
         </div>
         <div class="filters" id="filters">
           <div class="segmented" id="filtro-fornecedor" role="tablist" aria-label="Fornecedor"></div>
-          <div class="month-picker">
-            <button type="button" class="icon-btn" id="mes-anterior" aria-label="Mês anterior"></button>
-            <input type="month" id="filtro-mes" aria-label="Mês">
-            <button type="button" class="icon-btn" id="mes-proximo" aria-label="Próximo mês"></button>
+          <div class="grupo-periodo" id="grupo-periodo">
+            <div class="segmented" id="filtro-modo" aria-label="Ver por">
+              <button type="button" data-modo="fechamento" title="Desde o último envio ao fornecedor">Fechamento</button>
+              <button type="button" data-modo="mes" title="Mês do calendário">Mês</button>
+            </div>
+            <div class="period-picker" id="seletor-fechamento">
+              <select id="filtro-fechamento" aria-label="Fechamento"></select>
+            </div>
+            <div class="month-picker" id="seletor-mes" hidden>
+              <button type="button" class="icon-btn" id="mes-anterior" aria-label="Mês anterior"></button>
+              <input type="month" id="filtro-mes" aria-label="Mês">
+              <button type="button" class="icon-btn" id="mes-proximo" aria-label="Próximo mês"></button>
+            </div>
           </div>
         </div>
       </header>
@@ -66,9 +76,11 @@
 
   <script src="js/utils.js"></script>
   <script src="js/store.js"></script>
+  <script src="js/periodo.js"></script>
   <script src="js/sismoura.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/views/painel.js"></script>
+  <script src="js/views/fechamentos.js"></script>
   <script src="js/views/lancamentos.js"></script>
   <script src="js/views/compras.js"></script>
   <script src="js/views/produtos.js"></script>

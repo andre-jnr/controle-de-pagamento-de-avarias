@@ -11,6 +11,7 @@ App.views.lancamentos = (() => {
   const U = App.utils;
   const S = App.store;
   const SM = App.sismoura;
+  const P = App.periodo;
   const UI = App.ui;
   const { esc, money } = U;
 
@@ -52,7 +53,7 @@ App.views.lancamentos = (() => {
     let form;
     let editId = null;
     let selecionado = null;
-    let periodo = 'mes';
+    let periodo = 'periodo'; // 'periodo' (o do topo) ou 'tudo'
     let busca = '';
     let ultimaData = U.today();
     let busca_ac = null;
@@ -106,7 +107,7 @@ App.views.lancamentos = (() => {
               <div class="toolbar-right">
                 <div class="search">${UI.icon('search')}<input type="search" data-ref="busca" placeholder="Filtrar por item, código ou obs."></div>
                 <div class="segmented sm" data-ref="periodo">
-                  <button type="button" data-v="mes">Mês selecionado</button>
+                  <button type="button" data-v="periodo" data-ref="rotulo-periodo">Período selecionado</button>
                   <button type="button" data-v="tudo">Todo o histórico</button>
                 </div>
                 <button type="button" class="btn btn-ghost btn-sm" data-ref="csv">${UI.icon('download')} Exportar</button>
@@ -139,6 +140,7 @@ App.views.lancamentos = (() => {
       else verificarFornecedor();
       busca_ac?.redesenhar();
       mostrarSaldo();
+      atualizarPeriodo();
       desenharTabela();
     }
 
@@ -147,8 +149,10 @@ App.views.lancamentos = (() => {
       const fid = form.elements.fornecedorId.value;
       const f = S.fornecedor(fid);
       if (!f) { ref('saldo').textContent = ''; return; }
-      const r = S.resumo(fid, U.currentMonth());
-      ref('saldo').innerHTML = `Saldo a receber de ${esc(f.nome)}: <strong class="num">${money(r.final)}</strong>`;
+      ref('saldo').innerHTML = `Saldo a receber de ${esc(f.nome)}: <strong class="num">${money(S.saldoAtual(fid))}</strong>`;
+      // não deixa escolher data de período já fechado
+      const fechado = S.fechadoAte(fid);
+      form.elements.data.min = fechado ? U.addDays(fechado, 1) : '';
     }
 
     /** Ao trocar o fornecedor do formulário, o item escolhido precisa ser dele. */
@@ -245,6 +249,7 @@ App.views.lancamentos = (() => {
         if (!b) return;
         const l = S.lancamento(b.dataset.id);
         if (!l) return;
+        if (S.travado(l.fornecedorId, l.data)) { UI.toast('Lançamento de período já fechado.', 'error'); return; }
         if (b.dataset.acao === 'editar') editar(l);
         if (b.dataset.acao === 'excluir') {
           if (editId === l.id) limparForm(true);
@@ -259,6 +264,7 @@ App.views.lancamentos = (() => {
 
     function atualizarPeriodo() {
       ref('periodo').querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset.v === periodo));
+      ref('rotulo-periodo').textContent = ctx.modo === 'mes' ? 'Mês selecionado' : 'Período selecionado';
     }
 
     /* ---------- Item e preço de referência ---------- */
@@ -353,6 +359,9 @@ App.views.lancamentos = (() => {
       const marcar = (campo, msg) => { campo.closest('.field').classList.add('invalid'); erros.push([campo, msg]); };
       if (!f.data.value) marcar(f.data, 'Informe a data.');
       else if (f.data.value > U.today()) marcar(f.data, 'A data não pode ser no futuro.');
+      else if (S.travado(f.fornecedorId.value, f.data.value)) {
+        marcar(f.data, `${S.fornecedor(f.fornecedorId.value)?.nome} já está fechado até ${U.fmtDate(S.fechadoAte(f.fornecedorId.value))}. Use uma data depois disso ou desfaça o fechamento.`);
+      }
       if (!f.fornecedorId.value) marcar(f.fornecedorId, 'Escolha o fornecedor.');
       if (!selecionado) marcar(f.produto, 'Escolha um item da lista (pesquise pelo código ou nome).');
       if (qtd <= 0) marcar(f.quantidade, 'Informe a quantidade.');
@@ -399,14 +408,14 @@ App.views.lancamentos = (() => {
       }
 
       ultimaData = dados.data;
-      const fora = periodo === 'mes' && !dados.data.startsWith(ctx.mes);
+      const fora = periodo === 'periodo' && !P.contem(dados.fornecedorId, dados.data, ctx);
       if (editId) {
         S.updateLancamento(editId, dados);
         UI.toast('Alteração salva.');
       } else {
         S.addLancamento(dados);
         UI.toast(fora
-          ? `${cfg.rotulo} lançad${cfg.a} em ${U.fmtDate(dados.data)} (fora do mês exibido).`
+          ? `${cfg.rotulo} lançad${cfg.a} em ${U.fmtDate(dados.data)} (fora do período exibido).`
           : `${cfg.rotulo} de ${money(dados.valorTotal)} lançad${cfg.a}.`);
       }
       limparForm(false);
@@ -448,7 +457,11 @@ App.views.lancamentos = (() => {
       ref('aviso').hidden = true;
       form.querySelectorAll('.invalid').forEach((x) => x.classList.remove('invalid'));
       if (completo || estavaEditando) {
-        f.data.value = ultimaData.startsWith(ctx.mes) ? ultimaData : (U.today().startsWith(ctx.mes) ? U.today() : `${ctx.mes}-01`);
+        if (ctx.modo === 'mes') {
+          f.data.value = ultimaData.startsWith(ctx.mes) ? ultimaData : (U.today().startsWith(ctx.mes) ? U.today() : `${ctx.mes}-01`);
+        } else {
+          f.data.value = ultimaData;
+        }
         if (ctx.fornecedorId !== 'todos') f.fornecedorId.value = ctx.fornecedorId;
       }
       form.classList.remove('editing');
@@ -461,7 +474,8 @@ App.views.lancamentos = (() => {
 
     /* ---------- Lista ---------- */
     function itensFiltrados() {
-      return S.lancamentos({ tipo, fornecedorId: ctx.fornecedorId, mes: periodo === 'mes' ? ctx.mes : null, busca });
+      const lista = S.lancamentos({ tipo, fornecedorId: ctx.fornecedorId, busca });
+      return periodo === 'tudo' ? lista : lista.filter((l) => P.contem(l.fornecedorId, l.data, ctx));
     }
 
     function desenharTabela() {
@@ -477,7 +491,7 @@ App.views.lancamentos = (() => {
       }
 
       const linhas = itens.map((l) => `
-        <tr ${l.id === editId ? 'class="is-current"' : ''}>
+        <tr class="${l.id === editId ? 'is-current' : ''} ${S.travado(l.fornecedorId, l.data) ? 'travada' : ''}">
           <td class="num">${U.fmtDate(l.data)}</td>
           ${todos ? `<td>${esc(S.fornecedor(l.fornecedorId)?.nome || '—')}</td>` : ''}
           <td class="code">${esc(l.codigo)}</td>
@@ -487,9 +501,10 @@ App.views.lancamentos = (() => {
           <td class="r num"><strong>${money(l.valorTotal)}</strong></td>
           <td class="obs" title="${esc(l.obs || '')}">${esc(l.obs || '')}</td>
           <td>
-            <div class="row-actions">
-              <button type="button" class="icon-btn" data-acao="editar" data-id="${l.id}" aria-label="Editar" title="Editar">${UI.icon('edit')}</button>
-              <button type="button" class="icon-btn danger" data-acao="excluir" data-id="${l.id}" aria-label="Excluir" title="Excluir">${UI.icon('trash')}</button>
+            <div class="row-actions">${S.travado(l.fornecedorId, l.data)
+              ? `<span class="icon-btn trava" title="Enviado no fechamento até ${U.fmtDate(S.fechadoAte(l.fornecedorId))}. Para alterar, desfaça o fechamento.">${UI.icon('cadeado')}</span>`
+              : `<button type="button" class="icon-btn" data-acao="editar" data-id="${l.id}" aria-label="Editar" title="Editar">${UI.icon('edit')}</button>
+              <button type="button" class="icon-btn danger" data-acao="excluir" data-id="${l.id}" aria-label="Excluir" title="Excluir">${UI.icon('trash')}</button>`}
             </div>
           </td>
         </tr>`).join('');
@@ -503,7 +518,7 @@ App.views.lancamentos = (() => {
             </tr></thead>
             <tbody>${linhas}</tbody>
             <tfoot><tr>
-              <td colspan="${todos ? 6 : 5}">Total ${periodo === 'mes' ? `de ${U.monthLabel(ctx.mes).toLowerCase()}` : 'do histórico'}</td>
+              <td colspan="${todos ? 6 : 5}">Total ${periodo === 'periodo' ? P.rotuloTotal(ctx) : 'do histórico'}</td>
               <td class="r num">${money(total)}</td><td colspan="2"></td>
             </tr></tfoot>
           </table>
@@ -516,7 +531,7 @@ App.views.lancamentos = (() => {
       const linhas = [['Data', 'Fornecedor', 'Código', 'Item', 'Unidade', 'Quantidade', 'Valor unitário', 'Valor total', 'Observação']];
       itens.forEach((l) => linhas.push([U.fmtDate(l.data), S.fornecedor(l.fornecedorId)?.nome || '', l.codigo, l.descricao,
         l.unidade || '', l.quantidade, l.valorUnitario, l.valorTotal, l.obs || '']));
-      const sufixo = periodo === 'mes' ? ctx.mes : 'historico';
+      const sufixo = periodo === 'periodo' ? P.sufixoArquivo(ctx) : 'historico';
       const forn = ctx.fornecedorId === 'todos' ? 'todos' : ctx.fornecedorId;
       U.download(`${cfg.arquivo}-${forn}-${sufixo}.csv`, U.toCSV(linhas), 'text/csv');
     }

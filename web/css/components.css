@@ -623,6 +623,41 @@
 }
 .toast-acao:hover { background: rgba(255, 255, 255, .2); }
 
+/* ---------- Período (topo) e fechamentos ---------- */
+.grupo-periodo { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.period-picker select {
+  height: 38px; padding: 0 34px 0 12px; max-width: 280px;
+  border: 1px solid var(--border); border-radius: 11px; background-color: var(--surface);
+  font-weight: 600; cursor: pointer;
+}
+.period-picker select:disabled { cursor: default; color: var(--muted); background: var(--surface-2); }
+
+.previa { display: flex; flex-direction: column; gap: 10px; }
+.previa-periodo { font-size: 13px; color: var(--text-2); }
+.previa-conta {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 12px 14px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border);
+}
+.previa-conta > div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; font-size: 13.5px; }
+.previa-conta > div > span { color: var(--text-2); }
+.previa-conta .total { border-top: 1px dashed var(--border-strong); margin-top: 4px; padding-top: 8px; font-size: 15px; }
+.previa-conta .total > span { color: var(--text); font-weight: 600; }
+
+.check { display: flex; align-items: flex-start; gap: 10px; font-size: 13.5px; color: var(--text-2); cursor: pointer; }
+.check input { width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--accent); flex: none; }
+
+.fech-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 18px; }
+.fech-card { padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+.fech-card .actions { justify-content: flex-end; }
+.fech-aberto { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12.5px; }
+
+.table tr.travada td { color: var(--text-2); }
+.table tr.travada .item { font-weight: 500; }
+.icon-btn.trava { color: #9aa39b; cursor: help; }
+.table .registro { font-size: 12.5px; max-width: 200px; }
+.table .registro .muted { display: inline-block; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.icon-btn.trava:hover { background: none; border-color: transparent; color: var(--text-2); }
+
 /* ---------- Responsivo ---------- */
 @media (max-width: 1280px) {
   .form-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
@@ -645,6 +680,10 @@
   .table th, .table td { padding-left: 10px; padding-right: 10px; }
 }
 @media (max-width: 600px) {
+  .grupo-periodo { width: 100%; }
+  .grupo-periodo > * { flex: 1 1 100%; }
+  .period-picker select { width: 100%; max-width: none; }
+  .fech-card .actions .btn { flex: 1; }
   .form-grid { grid-template-columns: 1fr 1fr; }
   .f-data, .f-forn { grid-column: 1 / -1; }
   .f-qtd, .f-unit { grid-column: span 1; }
